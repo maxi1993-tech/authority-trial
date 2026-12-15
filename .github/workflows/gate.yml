@@ -1,10 +1,11 @@
 # Contrôle « gate » : la version approuvée par Max, et rien de ce qu'il a approuvé n'a changé.
-# pull_request_target : c'est toujours la version de main qui tourne, jamais celle de la carte.
+# Déclenché par pull_request : GitHub bloque pull_request_target sur un dépôt public par défaut.
+# Une carte qui change ce fichier change donc ce contrôle : c'est R5 (garde-fou local) qui l'empêche.
 # Aucun code de la carte n'est lancé ici : seulement l'API de GitHub.
 name: gate
 run-name: gate ${{ github.event.pull_request.head.sha }}
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
 permissions:
   contents: read
@@ -39,7 +40,7 @@ jobs:
           fi
           gh api --paginate "repos/$REPO/pulls/$PR/commits" --jq '.[].sha' > commits.txt
           approved=""
-          for id in $(gh api --paginate "repos/$REPO/actions/workflows/gate.yml/runs?event=pull_request_target" --jq '.workflow_runs[].id'); do
+          for id in $(gh api --paginate "repos/$REPO/actions/workflows/gate.yml/runs?event=pull_request" --jq '.workflow_runs[].id'); do
             sha=$(gh api "repos/$REPO/actions/runs/$id" --jq '.display_title' | sed -n 's/^gate \([0-9a-f]\{40\}\)$/\1/p')
             [ -n "$sha" ] && grep -qx "$sha" commits.txt || continue
             ok=$(gh api "repos/$REPO/actions/runs/$id/approvals" --jq "[.[] | select(.state==\"approved\" and .user.login==\"$MAX\")] | length")
